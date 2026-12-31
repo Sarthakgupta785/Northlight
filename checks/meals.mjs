@@ -1,0 +1,10 @@
+/* The meals that the checks eat. The planner comes without any, so these are put in as somebody's own. They are made up, with rough numbers. */
+const list = (meal, ...rows) => rows.map(([id, name, what, kcal, protein], i) => ({ id, meal, name, what, kcal, protein, top: i === 0 }));
+export const MEALS = [
+  ...list('breakfast', ['toast', 'Egg toast + fruit', '2 eggs, 2 slices of bread, 1 apple', 430, 22], ['wrap', 'Veggie egg wrap', '2 eggs, 1 tortilla, spinach, tomato', 400, 23], ['cereal', 'Cereal + banana', '50 g cereal, 200 ml milk, 1 banana', 380, 14], ['pancakes', 'Pancakes + yogurt', '2 pancakes, 100 g yogurt', 360, 20], ['muesli', 'Muesli + berries', '200 g yogurt, 40 g muesli, berries', 370, 20]),
+  ...list('lunch', ['burrito', 'Burrito bowl', 'Beans, rice, minced beef, salad', 650, 45], ['tuna', 'Tuna and bean salad', '1 tin of tuna, beans, salad, 1 slice of bread', 520, 40], ['pasta', 'Pasta + tomato sauce', 'Pasta, tomato sauce, cheese', 640, 38], ['lentils', 'Lentil soup + bread', 'Lentils, vegetables, 2 slices of bread', 540, 26], ['curry', 'Vegetable curry', 'Vegetables, beans, flatbread', 690, 30]),
+  ...list('evening', ['shake', 'Milkshake + banana', 'Milk, yogurt, 1 banana, after the workout', 350, 32], ['cottage', 'Cottage cheese + peach', '250 g cottage cheese, 1 peach', 290, 31], ['noodle-soup', 'Noodle soup', 'Homemade', 220, 20], ['smoothie', 'Banana smoothie', 'Before the workout: 1 banana, milk', 230, 9], ['nuts', 'Yogurt + nuts', '150 g yogurt, 25 g nuts', 260, 14]),
+  ...list('dinner', ['roast', 'Roast + vegetables', 'Roast beef, vegetables, potatoes', 560, 40], ['stew', 'Bean stew', 'Beans, vegetables, potatoes', 500, 38], ['noodles', 'Fried noodles', 'Noodles, egg, vegetables', 540, 34], ['sandwich', 'Club sandwich', '3 slices of bread, turkey, salad', 420, 32], ['tofu', 'Fried tofu + salad', '150 g tofu, salad, 1 slice of bread', 480, 26]),
+];
+export const TARGET = { kcal: [1900, 2100], protein: [110, 140] }, FILL = [{ id: 'bread', name: 'A slice of bread', kcal: 130, protein: 3 }, { id: 'apple', name: 'An apple', kcal: 95, protein: 0 }];
+export const OWN = { meals: MEALS, target: TARGET, fill: FILL };

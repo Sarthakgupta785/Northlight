@@ -1,0 +1,9 @@
+/* In Settings, under "Your lists": the spending categories. */
+import * as M from '/shared/money.js';
+import { names, adder } from './own-lists.js';
+const { app: A, store: S } = window.WP, { h } = A, list = () => M.cats(S.get().own), plain = () => list().map(({ id, name }) => ({ id, name })), taken = (name, but) => list().some((c) => c.id !== but && c.name.toLowerCase() === name.toLowerCase());
+const set = (l, said) => { const undo = A.change((s) => { s.own.spend = { ...s.own.spend, cats: l }; }); if (undo) A.toast(said, undo); };
+function rename(c, box) { const name = box.value.trim(); if (name === c.name) return; if (!name || taken(name, c.id)) { box.value = c.name; if (name) A.toast(`There is already a category called ${name}.`); return; } set(plain().map((x) => (x.id === c.id ? { ...x, name } : x)), `${c.name} is now called ${name}`); }
+function remove(c) { const n = S.plain(S.get()).money.filter((x) => x.cat === c.id).length, other = M.catName(S.get().own, M.OTHER); set(plain().filter((x) => x.id !== c.id), `${c.name} removed${n ? `. What was in it now counts as ${other}` : ''}`); }
+function add(box) { const name = box.value.trim(); if (!name) return; if (taken(name)) { A.toast(`There is already a category called ${name}.`); return; } if (list().length >= 40) { A.toast('That is enough categories.'); return; } box.value = ''; const l = plain(), at = l.findIndex((x) => x.id === M.OTHER); l.splice(at < 0 ? l.length : at, 0, { id: S.uid(), name }); set(l, `${name} added`); document.querySelector('.settingsview [data-fk="cat-new"]')?.focus(); }
+A.addOwnList(() => (A.on('money') ? [h('h3', { key: 'hc', text: 'Spending categories' }), names(list(), { fk: 'ca-', label: 'Category', rename, remove, fixed: (c) => c.id === M.OTHER }), adder('cat-new', 'Add a category', add)] : []));

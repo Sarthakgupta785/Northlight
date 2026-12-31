@@ -1,0 +1,65 @@
+/* Looking back (shared/review.js): a week in numbers, the comparison, time by area, patterns, the goal check-in and the text for an AI app. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../shared/review.js';
+import D from '../shared/dates.js';
+import shape from '../shared/shape.js';
+import { reminders } from '../shared/reminders.js';
+import { sheets } from '../shared/excel.js';
+import { countFile } from '../shared/counts.js';
+
+/* Monday 11 to Sunday 17 January 2027 */
+const MON = '2027-01-11', SUN = '2027-01-17', AFTER = '2027-01-18', day = (n) => D.addDays(MON, n), one = (id, date, more) => ({ id, title: id, date, time: null, dur: null, done: false, ...more }), full = (more) => shape.normalize({ profile: { name: 'x', weekStart: 1 }, items: [], ...more }), at = (d, h, m = 0) => { const p = D.parts(d); return new Date(p.y, p.m - 1, p.d, h, m).getTime(); };
+
+test('the week is ready on Sunday at 7 PM, the month on its last evening', () => {
+  assert.deepEqual(R.ready(SUN, 1139), { week: '2027-01-04', month: '2026-12' }); assert.deepEqual(R.ready(SUN, 1140), { week: MON, month: '2026-12' }); assert.deepEqual(R.ready(AFTER, 400), { week: MON, month: '2026-12' }); assert.deepEqual(R.ready('2027-01-31', 1200).month, '2027-01'); assert.equal(R.ready('2027-01-16', 1200, 0).week, '2027-01-10', 'a week from Sunday to Saturday'); assert.equal(R.ready('2027-01-16', 1100, 0).week, '2027-01-03');
+});
+test('finished, left undone and not yet due', () => {
+  const s = full({ items: [one('essay', day(0), { done: true, doneAt: day(2) }), one('before', '2027-01-08', { done: true, doneAt: day(1) }), one('left', day(1)), one('today', day(3)), one('ahead', day(5)), one('meet', day(1), { cal: 1 }), one('read', '2027-01-01', { repeat: { freq: 'day' }, skip: [day(1)], doneOn: { [day(0)]: 1, [day(3)]: 1, '2027-01-05': 1 } }), one('due', '2027-02-20', { due: day(1) })] });
+  let t = R.tasks(s, MON, SUN, day(3)); assert.equal(t.finished, 4); assert.deepEqual(t.done.map((x) => [x.item.id, x.n, x.of]), [['essay', 1, 1], ['before', 1, 1], ['read', 2, 3]]); assert.deepEqual(t.missed.map((x) => [x.item.id, x.of - x.n]), [['left', 1], ['read', 1]], 'Thursday itself is not missed on Thursday'); assert.deepEqual(t.late.map((x) => x.id), ['due']);
+  t = R.tasks(s, MON, SUN, AFTER); assert.deepEqual(t.missed.map((x) => [x.item.id, x.of - x.n]), [['left', 1], ['today', 1], ['ahead', 1], ['read', 4]]); assert.equal(t.open, 7);
+  /* the same count as the Week screen has */
+  assert.equal(R.numbers(s, MON, SUN, AFTER).done, D.weekNumbers(s, MON, AFTER).done);
+});
+const busy = () => full({
+  habits: [{ id: 'h', name: 'Water plants', days: [], created: '2026-12-01', log: Object.fromEntries([0, 1, 2, 3, 4].map((n) => [day(n), 1])) }, { id: 'g', name: 'Gym', days: [], week: 3, created: '2026-12-01', log: { [day(0)]: 1, [day(2)]: 1 } }], focus: { sessions: [{ id: 'f1', date: day(0), minutes: 90, label: 'Essay', at: 1 }, { id: 'f2', date: day(-7), minutes: 60, label: '', at: 1 }, { id: 'f3', date: day(-2), minutes: 200, label: '', at: 1 }] },
+  journal: { [day(0)]: { text: 'SECRET line', mood: 4 }, [day(1)]: { text: '', mood: 5 }, [day(-7)]: { text: '', mood: 3 } }, days: { [day(-1)]: { down: at(day(-1), 23) }, [day(0)]: { up: at(day(0), 6, 30), energy: 4 } }, savings: { [day(0)]: { on: day(0) } }, money: [{ id: 'a', date: day(1), amount: 300, what: 'SECRET shop', cat: 'food' }, { id: 'b', date: day(1), amount: 1000, what: 'x', in: true }],
+  body: { [day(0)]: { kg: 82 }, [day(2)]: { kg: 81 } }, water: { [day(0)]: [{ ml: 1000 }, { ml: 1000 }], [day(1)]: [{ ml: 1000 }] },
+});
+test('a week in numbers, and only as many days of the week before as have passed', () => {
+  const s = busy(), n = R.numbers(s, MON, SUN, AFTER); assert.deepEqual([n.kept, n.due, n.focus, n.sleep, n.mood, n.energy, n.saved, n.spent, n.income, n.kg, n.water, n.waterDays], [7, 10, 90, 450, 4.5, 4, 11, 300, 1000, 81.5, 1500, 2]);
+  assert.equal(R.before(s, MON, SUN, AFTER).focus, 260, 'the whole week before'); assert.equal(R.before(s, MON, SUN, day(2)).focus, 60, 'Wednesday against Wednesday'); assert.equal(R.before(s, MON, SUN, SUN).focus, 260);
+  const l = R.lines(n, R.before(s, MON, SUN, AFTER)), row = (id) => l.find((x) => x.id === id); assert.deepEqual([row('focus').now, row('focus').was, row('focus').better], ['1 h 30 min', '4 h 20 min', -1]); assert.deepEqual([row('mood').now, row('mood').better], ['4.5 of 5', 1]); assert.equal(row('spent').better, 0, 'spending is neither good nor bad'); assert.equal(row('energy').was, '\u2013'); assert.deepEqual(R.lines(n, n, { closed: true }).filter((x) => ['mood', 'saved', 'spent', 'income'].includes(x.id)), []); assert.equal(R.lines(R.numbers(full(), MON, SUN, AFTER), R.numbers(full(), MON, SUN, AFTER)).length, 0);
+  s.own.off = ['money', 'journal', 'focus', 'habits', 'savings']; const o = R.numbers(s, MON, SUN, AFTER); assert.deepEqual([o.focus, o.mood, o.kept, o.saved, o.spent, o.waterDays], [0, null, 0, 0, 0, 0], 'what is switched off is left out');
+});
+test('a month against the month before, up to the same day while it runs', () => {
+  const s = full({ focus: { sessions: [{ id: '1', date: '2026-12-10', minutes: 50, label: '', at: 1 }, { id: '2', date: '2026-12-31', minutes: 70, label: '', at: 1 }] }, habits: [{ id: 'g', name: 'Gym', days: [], week: 3, created: '2026-01-01', log: { '2027-01-05': 1 } }] }), J = R.monthOf('2027-01'); assert.deepEqual(J, { from: '2027-01-01', to: '2027-01-31' }); assert.equal(R.before(s, J.from, J.to, '2027-01-13', true).focus, 50); assert.equal(R.before(s, J.from, J.to, '2027-01-31', true).focus, 120); assert.equal(R.before(s, J.from, J.to, '2027-02-05', true).focus, 120); assert.deepEqual(R.numbers(s, J.from, J.to, '2027-02-05').habits.map((x) => [x.kept, x.due]), [[1, 13]]);
+});
+test('time by life area: the longer of the plan and the focus time, and never counted twice', () => {
+  const s = full({ items: [one('Essay', day(0), { done: true, dur: 60, area: 'study' }), one('Report', day(1), { done: true, dur: 120, area: 'career' }), one('Undone', day(1), { dur: 500, area: 'career' }), one('Chores', day(2), { done: true, dur: 30 }), one('Lecture', day(1), { cal: 1, dur: 90, area: 'study' }), one('Gym', day(1), { done: true, dur: 60, area: 'fitness' })], focus: { sessions: [{ id: 'f', date: day(0), minutes: 90, label: 'essay', at: 1 }, { id: 'g', date: day(3), minutes: 25, label: 'Essay', at: 1 }] }, workout: { sessions: [{ id: 'w', date: day(1), name: 'Push', items: [], done: true, at: at(day(1), 18), sets: [{ id: 'a', ex: 'bench', r: 5, at: at(day(1), 18) }, { id: 'b', ex: 'bench', r: 5, at: at(day(1), 18, 50) }] }, { id: 'v', date: day(2), name: 'Pull', items: [], done: true, at: at(day(2), 18), sets: [{ id: 'c', ex: 'row', r: 5, at: at(day(2), 18) }, { id: 'd', ex: 'row', r: 5, at: at(day(2), 18, 40) }] }] }, own: { split: { study: 50, career: 25, wrong: 'x', fitness: 125 } } });
+  const a = R.areaTime(s, MON, SUN, AFTER), m = Object.fromEntries(a.rows.map((x) => [x.id, x.minutes])); assert.deepEqual([m.study, m.career, m.fitness, m['']], [205, 120, 100, 30]); assert.deepEqual([a.total, a.named, a.asked], [455, 425, 75]); assert.equal(Math.round(a.rows[0].share * 100), 48); assert.equal(a.rows.at(-1).share, null); assert.deepEqual(s.own.split, { study: 50, career: 25 });
+});
+test('patterns say when there are too few days, when nothing differs, and never why', () => {
+  const make = (n, mood) => { const s = full(); for (let i = 1; i <= n; i++) { const d = D.addDays(MON, -i), gym = i % 2 === 0; s.journal[d] = { text: '', mood: mood(gym, i) }; if (gym) s.workout.sessions.push({ id: 'w' + i, date: d, name: 'Gym', items: [], done: true, at: 1, sets: [{ id: 's' + i, ex: 'bench', r: 5, at: 1 }] }); } return R.patterns(s, MON).find((x) => x.id === 'mood-gym'); };
+  let p = make(10, (g) => (g ? 5 : 3)); assert.equal(p.state, 'little'); assert.match(R.patternSay(p), /^Not enough days yet: 5 of 7/); p = make(40, (g, i) => (g ? 4 + (i % 4 ? 0 : 1) : 3)); assert.equal(p.state, 'apart'); assert.equal(R.patternSay(p), 'Your mood was higher on days with a workout: 4.5 of 5 against 3 of 5.'); p = make(40, () => 4); assert.match(R.patternSay(p), /^About the same: 4 of 5 and 4 of 5/); p = make(16, (g, i) => (g ? [5, 1, 5, 1, 5, 1, 5, 3] : [1, 5, 1, 5, 1, 3, 1, 4])[Math.floor((i - 1) / 2)]); assert.equal(p.state, 'same', 'a few wild days prove nothing');
+  for (const x of [...R.patterns(busy(), SUN), p]) assert.doesNotMatch(R.patternSay(x), /because|cause|makes|thanks|due to/i); assert.deepEqual(R.patterns(busy(), SUN, { closed: true }).filter((x) => /mood|spent/.test(x.id)), []); assert.deepEqual(R.patterns(full(), SUN).length, 0);
+  const s = full(); for (let i = 1; i <= 30; i++) s.money.push({ id: 'm' + i, date: D.addDays(MON, -i), amount: [0, 6].includes(D.dow(D.addDays(MON, -i))) ? 500 + i : 100 + i, what: 'x', cat: 'food' }); assert.match(R.patternSay(R.patterns(s, MON)[0]), /^Your spending was higher on days of the weekend: \u20b9\d+ against \u20b9\d+\.$/);
+});
+test('the facts of a day', () => {
+  const s = busy(); s.items.push(one('a', day(0), { done: true, doneAt: day(0) }), one('b', day(0))); assert.deepEqual(R.facts(s, day(0), AFTER).map((x) => x.words), ['1 of 2 done', '1 h 30 min of focus', '2 of 2 habits', '7 h 30 min of sleep']); assert.deepEqual(R.facts(s, day(1), AFTER).at(-1), { id: 'money', words: '\u20b9300 spent' }); assert.deepEqual(R.facts(full(), day(1), AFTER), []);
+});
+test('the text for an AI app leaves the journal and money out unless they are ticked', () => {
+  const s = busy(); s.reviews = { [MON]: { a: ['SECRET answer', '', ''] } }; s.goals = [{ id: 'g1', title: 'Get fit', why: 'health', steps: [{ id: 's', text: 'Run', done: true }], month: 6, habitId: null, done: false, target: { n: 100, have: 20, unit: 'workouts' } }]; s.items.push(one('Essay', day(0), { done: true, area: 'study' })); const get = (more) => R.forAI(s, 'week', { from: MON, to: SUN, today: AFTER, ...more }); const t = get(); assert.doesNotMatch(t, /SECRET|\u20b9|Mood|Saved|Spent/); assert.match(t, /the week from Mon, Jan 11 to Sun, Jan 17/); assert.match(t, /- Essay \[Study\]/); assert.match(t, /- Water plants: 5 of 7/); assert.match(get({ journal: true }), /SECRET answer[^]*SECRET line/); assert.doesNotMatch(get({ journal: true }), /\u20b9/); assert.match(get({ money: true }), /Spent: \u20b9300[^]*- Food: \u20b9300/); assert.doesNotMatch(get({ money: true }), /SECRET/);
+  assert.match(R.forAI(s, 'goal', { id: 'g1', today: AFTER }), /Goal: Get fit\nWhy: health\nBy: June\nSo far: 20 of 100 workouts\n\nSteps:\n- \[x\] Run/);
+  s.habits.push({ id: 'r', name: 'Read', days: [], created: MON, log: { [day(1)]: 1 }, part: { [day(2)]: 12 }, amount: { n: 20, unit: 'pages' } }); Object.assign(s.goals[0], { habitId: 'r', adds: true }); assert.equal(R.goalFar(s, s.goals[0], AFTER), '32 of 100 workouts'); s.goals[0].target = null; assert.equal(R.goalFar(s, s.goals[0], AFTER), '32 pages in 2027'); delete s.goals[0].adds; assert.equal(R.goalFar(s, s.goals[0], AFTER), '1 time in 2027');
+  assert.match(R.forAI(s, 'month', { ...R.monthOf('2027-01'), today: SUN }), /This is January 2027[^]*It is not over yet: it stops at Sun, Jan 17/);
+});
+test('what is kept is repaired, and a goal that was dropped is still named', () => {
+  const s = full({ reviews: { [MON]: { a: ['x', 5], most: 'Sleep', seen: 7 }, '2027-01': { goals: { g: { did: 'drop', name: 'Old' }, h: { did: 'burn' } } }, soon: { a: ['x'] }, [SUN]: { a: ['', '  '] } }, goals: [{ id: 'k', title: 'Kept' }, { id: 'd', title: 'Done', done: true }] }); assert.deepEqual(s.reviews, { [MON]: { a: ['x', '', ''], most: 'Sleep', seen: 1 }, '2027-01': { goals: { g: { did: 'drop', name: 'Old' } } } }); assert.deepEqual(shape.normalize(JSON.parse(JSON.stringify(s))), s); assert.deepEqual(R.goalsAsked(s, '2027-01').map((x) => [x.name, x.did]), [['Kept', null], ['Old', 'drop']]);
+});
+test('one reminder, on the last evening of the week', () => {
+  const s = full(), list = (first, last, more = {}) => reminders({ ...s, own: more }, first, last, {}).filter((m) => m.parts.some((x) => x.kind === 'review')); assert.deepEqual(list(MON, AFTER).map((m) => [new Date(m.at).getHours(), D.fromDate(new Date(m.at)), m.title]), [[19, SUN, 'Your weekly review is ready']]); assert.equal(list(MON, AFTER, { off: ['review'] }).length, 0); assert.equal(list(MON, AFTER, { remind: { phone: ['review'] } }).length, 0); s.profile.weekStart = 0; assert.equal(D.dow(D.fromDate(new Date(list(MON, AFTER)[0].at))), 6);
+});
+test('the answers have a sheet of their own, and backups say how many there are', () => {
+  const s = full({ reviews: { [MON]: { a: ['Good', '', 'Sleep'], most: 'Essay' }, '2027-01-04': { seen: 1 }, '2027-01': { goals: { g: { did: 'keep', name: 'x' } } } } }), [sheet] = sheets(s, ['reviews'], { today: AFTER }); assert.equal(sheet.name, 'Weekly reviews'); assert.deepEqual(sheet.rows, [[MON, 'Good', '', 'Sleep', 'Essay']]); assert.equal(sheet.columns.length, 5); assert.equal(countFile(s).reviews, 3);
+});

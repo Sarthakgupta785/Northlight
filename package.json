@@ -1,0 +1,27 @@
+{
+  "name": "northlight-planner",
+  "productName": "Northlight",
+  "version": "1.6.2",
+  "description": "A local-first day planner for Windows, with a small companion page for the iPhone",
+  "license": "MIT",
+  "private": true,
+  "planner": {
+    "id": "NorthlightPlanner",
+    "data": "~/Northlight",
+    "backups": "~/Northlight Backups"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --test \"checks/*.test.mjs\"",
+    "check:look": "node checks/look.pictures.mjs",
+    "check:clicks": "node checks/clicks.mjs",
+    "check:window": "node checks/window.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "main": "background/main.js"
+}

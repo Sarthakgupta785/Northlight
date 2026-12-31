@@ -1,0 +1,31 @@
+/* The real app and a phone window, joined over the internet by the real helper. Practice data only, a made-up address for reminders, and everything is cleared there at the end. It does nothing while a phone is connected.
+   node checks/online-app.mjs [small, for the pictures of the phone] */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openApp } from './open.mjs';
+import { phonePart } from './post-office.mjs';
+import { pretendPhone } from './pretend-phone.mjs';
+import { practicePlanner } from './practice.mjs';
+import { online } from '../tools/online.mjs';
+import D from '../shared/dates.js';
+
+const x = online(), ask = async (what) => { const r = await fetch(x.address + 'api/pc', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + x.pc }, body: JSON.stringify(what) }); return r.status; }; if (await ask({ do: 'hand', seen: 0 }) !== 409) { console.log('A phone is connected, so nothing was done.'); process.exit(1); }
+const began = Date.now(), done = [], ok = (s) => done.push(`ok  ${s} (${Math.round((Date.now() - began) / 1000)} s)`), T = D.at(new Date()).today, fk = (n) => `[data-fk="${n}"]`, until = async (f, what, ms = 15000) => { for (const end = Date.now() + ms; ;) { if (await f()) return; if (Date.now() > end) assert.fail('never happened: ' + what); await new Promise((r) => setTimeout(r, 200)); } };
+const at = fs.mkdtempSync(path.join(os.tmpdir(), 'planner-online-')), plan = practicePlanner(T); plan.own = {}; plan.diet = {}; plan.savings = {}; plan.days = { [T]: { up: Date.now() - 36e5 } }; plan.items.push({ id: 'dent', title: 'Dentist', date: T, time: 1439, dur: null, done: false });
+const o = await openApp('.', { PLANNER_HELPER: x.address, PLANNER_HELPER_PASS: x.pc, PLANNER_PRACTICE: path.join(at, 'pc') }, plan), p = o.page; let phone = null, q = null;
+const text = async (page, s) => (await page.locator(s).first().innerText()).replace(/\s+/g, ' '), work = () => o.app.evaluate(async () => { const l = globalThis.planner.link; await l.busy(); await l.work(); }), item = (id) => p.evaluate((i) => { const y = WP.store.get().items.find((z) => z.id === i); return y && JSON.parse(JSON.stringify(y)); }, id), panel = () => text(p, '.phone-link');
+try {
+  await p.waitForFunction(() => window.WP?.app?.lightUp && !document.getElementById('app').hidden); p.setDefaultTimeout(8000); await p.click('#rail [data-view="settings"]'); await p.click(fk('ph-on')); await p.waitForSelector('.phone-code img'); const code = (await text(p, '.phone-code .code')).trim(); assert.match(await text(p, '.phone-code'), new RegExp(new URL(x.address).host.replace(/\./g, '\\.'))); await p.locator('.phone-code').scrollIntoViewIfNeeded(); ok('the PC reaches the helper and shows its code');
+  phone = await openApp('checks/phone-window.mjs', { PLANNER_PHONE: 'about:blank', PLANNER_ONLINE: x.address }); q = phone.page; q.setDefaultTimeout(8000); await q.setViewportSize({ width: 390, height: 844 }); await q.addInitScript(phonePart((await pretendPhone()).details)); await q.goto(x.address); await q.waitForSelector(fk('co-type')); await q.screenshot({ path: 'out/see/online-start.png' });
+  await q.click(fk('co-type')); await q.fill(fk('co-code'), code); await q.keyboard.press('Enter'); await until(() => q.isVisible('#tabs'), 'the plan comes'); assert.match(await text(q, '#view'), /Dentist/); await q.waitForTimeout(600); await q.screenshot({ path: 'out/see/online-today.png' }); ok('the phone joins with the code, and the plan comes over the internet');
+  await q.click(fk('allow')); await until(async () => !(await q.locator(fk('allow')).count()), 'reminders are allowed'); await work(); await until(async () => /Connected.*They come, also while this PC is off/.test(await panel()), 'the PC knows'); ok('reminders are allowed, and the PC knows');
+  const tick = q.locator('[data-fk="lt-t-dent"]'); if ((await tick.getAttribute('aria-checked')) !== 'true') await tick.click(); await until(async () => { await work(); return (await item('dent')).done; }, 'the tick reaches the PC'); ok('a tick on the phone is on the PC');
+  await p.evaluate(() => { WP.app.change((s) => { s.items.push({ id: 'new1', title: 'Buy stamps', date: WP.dates.at(new Date()).today, time: 1438, dur: null, done: false }); }); }); await work(); await until(async () => { await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); return /Buy stamps/.test(await text(q, '#view')); }, 'something new on the PC is on the phone'); ok('a new task on the PC is on the phone');
+  /* without signal the phone still opens, with the plan it has */
+  await until(() => q.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active), 'the planner is kept on the phone'); await phone.app.evaluate(({ session }) => session.defaultSession.enableNetworkEmulation({ offline: true })); await q.reload(); await until(() => q.isVisible('#tabs'), 'it opens without signal'); assert.match(await text(q, '#view'), /Buy stamps/); await phone.app.evaluate(({ session }) => session.defaultSession.disableNetworkEmulation()); ok('without signal it still opens, with everything on it');
+  await p.click(fk('ph-off')); await p.click(fk('ph-yes')); await until(async () => /No phone connected/.test(await panel()), 'disconnected'); await q.evaluate(() => window.dispatchEvent(new Event('online'))); await until(async () => /Not connected any more/.test(await text(q, '#view')), 'the phone knows'); assert.equal(await ask({ do: 'hand', seen: 0 }), 409); ok('Disconnect clears the helper and the phone');
+  assert.deepEqual([...o.trouble, ...phone.trouble].filter((m) => !/403|Failed to load resource|ERR_INTERNET/.test(m)), []); console.log(done.join('\n') + `\n${done.length} parts passed`);
+} catch (e) { console.log(done.join('\n') + '\nBAD ' + String(e.stack).split('\n').slice(0, 6).join('\n    ')); process.exitCode = 1; await p.screenshot({ path: 'out/see/online-bad-pc.png' }).catch(() => {}); await q?.screenshot({ path: 'out/see/online-bad-phone.png' }).catch(() => {}); console.log(o.trouble.slice(0, 5), phone?.trouble.slice(0, 5)); }
+finally { await ask({ do: 'leave' }); await o.close(); await phone?.close(); fs.rmSync(at, { recursive: true, force: true, maxRetries: 5 }); }

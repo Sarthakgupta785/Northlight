@@ -1,0 +1,18 @@
+/* Practice sentences, the way someone would type them, and the same ones with typing slips. */
+const WHAT = ['gym', 'call Mike', 'lunch with Sam', 'send proposal', 'pay rent', 'dentist', 'read 20 pages', 'buy 2 l milk', 'meeting with Ana and Raj', 'study physics', 'finish report 3', 'run 5 km', 'watch Friday Night Lights', 'email March budget', 'mom\'s birthday', '"rock and roll" practice', 'pay \u20b95,000 fees', 'catch flight AI 202', 'urgent: fix tap'];
+const WHEN = ['', 'tomorrow', 'today', 'tonight', 'on friday', 'next monday', 'this sunday', 'in 3 days', 'in 2 weeks', 'on 5 jan', 'jan 31', 'on the 15th', '2027-03-04', '12/3', 'next month', 'later', 'someday', 'day after tomorrow', 'from monday to thursday', 'on feb 30', 'this weekend'];
+const TIME = ['', 'at 6', 'at 6:30', 'at 18:30', '7pm', 'at 7 am', '630pm', 'half past 6', 'quarter to nine', 'at noon', 'at midnight', 'in the morning', 'in the evening', 'after lunch', 'from 2 to 3:30', '9-11am', 'by 5pm', 'at 25:00'];
+const LONG = ['', '', '', 'for 45 min', 'for 2 hours', 'for 1h 30', 'for an hour', '(30m)', 'for 3 days'];
+const AGAIN = ['', '', '', 'every day', 'every monday', 'every mon, wed and fri', 'every other day', 'every 2 weeks', 'weekdays', 'on weekends', 'every month on the 1st', 'every last friday', 'every year', 'daily until 1 march', 'twice a week', 'every 3 months'];
+const JOIN = [', ', ' and ', '; ', '\n', ' then ', ' and then ', '. '];
+const WHOLE = ['drank 2 glasses', 'had 500 ml water', 'drank a bottle', 'just had 16 oz', 'habit: meditate', 'new habit read every night', 'start a habit of stretching daily', '- buy eggs\n- call bank\n- gym at 7', '1. wash car\n2. pay bill tomorrow', '[ ] read\n[x] write', '???', '7', 'at 7', 'tomorrow', 'gym gym gym', 'meet me at 5 or 6', 'a', 'bench 60kg x 8', '\ud83d\ude80 launch friday 6pm', 'caf\u00e9 with Zo\u00eb at 4', 'no gym on friday', 'every', 'and and and', 'https://example.com/a?b=1&c=2 read tomorrow'];
+
+const one = (d) => { const bits = [d.pick(WHAT), d.pick(WHEN), d.pick(TIME), d.pick(LONG), d.pick(AGAIN)].filter(Boolean); if (d.chance(0.3)) bits.push(bits.shift()); return bits.join(' '); };
+export function sentences(d, n) { return d.many(n, (i) => (i < WHOLE.length ? WHOLE[i] : d.chance(0.3) ? [one(d), one(d), d.chance(0.3) ? one(d) : ''].filter(Boolean).join(d.pick(JOIN)) : one(d))); }
+export function slips(d, s) {
+  for (let k = 1 + d.upTo(2); k > 0; k--) { const i = d.upTo(Math.max(1, s.length - 1)), how = d.upTo(4); s = how === 0 ? s.slice(0, i) + s.slice(i + 1) : how === 1 ? s.slice(0, i) + (s[i + 1] || '') + (s[i] || '') + s.slice(i + 2) : how === 2 ? s.slice(0, i) + (s[i] || '') + s.slice(i) : s.slice(0, i) + d.pick('aeinrst') + s.slice(i + 1); }
+  return s;
+}
+const AIM = ['gym', 'lunch with Sam', 'lunch', 'dentist', 'call Mike', 'the meeting', 'rent', 'milk', 'it', 'everything', 'physics', 'meditate', 'read', 'unknown thing', '"Call Mike"'];
+const DO = [(d, a) => `move ${a} to ${d.pick(WHEN) || '7'} ${d.pick(TIME)}`, (d, a) => `push ${a} by ${d.pick(['30 min', '2 hours', '1 day', 'a week', '3 days'])}`, (d, a) => `${a} done`, (d, a) => `did ${a}`, (d, a) => `finished ${a} ${d.pick(['', 'yesterday', 'today'])}`, (d, a) => `cancel ${a}`, (d, a) => `delete ${a} ${d.pick(WHEN)}`, (d, a) => `rename ${a} to ${d.pick(WHAT)}`, (d, a) => `make ${a} ${d.pick(['45 min', '2 hours', 'an hour longer', '15 min shorter'])}`, (d, a) => `skip ${a} ${d.pick(WHEN)}`, (d, a) => `reschedule ${a} ${d.pick(WHEN)}`, (d, a) => `undo ${a}`, (d, a) => `${a} not done`, (d, a) => `move ${a} to later and ${d.pick(WHAT)} tomorrow`];
+export function commands(d, n) { return d.many(n, () => { const s = d.pick(DO)(d, d.pick(AIM)); return d.chance(0.2) ? slips(d, s) : s; }); }

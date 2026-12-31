@@ -1,0 +1,22 @@
+/* The other backgrounds: each has its picture and the one colour that goes with it. Everything that glows, ticks or is filled takes that colour (--ac, and --rgb for see-through light).
+   Without a choice nothing here applies, and the planner is the original's: the aurora with its moving sky. Drawn by tools/looks/draw.py. */
+[data-look=dawn] { --ac: #ffb596; --rgb: 255, 158, 120; }
+[data-look=sea] { --ac: #93d2ff; --rgb: 104, 184, 255; }
+[data-look=rain] { --ac: #ffd08c; --rgb: 255, 190, 112; }
+[data-look=stars] { --ac: #cdb6ff; --rgb: 172, 138, 255; }
+[data-look] .photo { background-position: 50% 60%; filter: none; }
+[data-look] .sky { display: none; }
+[data-look=dawn] :is(.photo, .capture) { background-image: url(dawn-wide.jpg); }
+[data-look=sea] :is(.photo, .capture) { background-image: url(sea-wide.jpg); }
+[data-look=rain] :is(.photo, .capture) { background-image: url(rain-wide.jpg); }
+[data-look=stars] :is(.photo, .capture) { background-image: url(stars-wide.jpg); }
+/* the small window of quick capture shows a part of it */
+[data-look=dawn] .capture { background-position: 45% 58%; }
+[data-look=sea] .capture { background-position: 88% 76%; }
+[data-look=rain] .capture { background-position: 40% 56%; }
+@media (max-width: 760px) {
+  [data-look=dawn] .photo { background-image: url(dawn-tall.jpg); }
+  [data-look=sea] .photo { background-image: url(sea-tall.jpg); }
+  [data-look=rain] .photo { background-image: url(rain-tall.jpg); }
+  [data-look=stars] .photo { background-image: url(stars-tall.jpg); }
+}
